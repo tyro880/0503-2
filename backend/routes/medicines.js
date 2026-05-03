@@ -128,8 +128,12 @@ router.post('/', requireAuth, (req, res) => {
       member_id
     } = req.body;
 
-    if (!name) {
+    const trimmedName = name?.trim() || '';
+    if (!trimmedName) {
       return res.status(400).json({ error: '药品名称不能为空' });
+    }
+    if (/^\d+$/.test(trimmedName)) {
+      return res.status(400).json({ error: '药品名称不能为纯数字' });
     }
 
     const userId = req.user.id;
@@ -211,8 +215,12 @@ router.put('/:id', requireAuth, (req, res) => {
       member_id
     } = req.body;
 
-    if (!name) {
+    const trimmedName = name?.trim() || '';
+    if (!trimmedName) {
       return res.status(400).json({ error: '药品名称不能为空' });
+    }
+    if (/^\d+$/.test(trimmedName)) {
+      return res.status(400).json({ error: '药品名称不能为纯数字' });
     }
 
     const userId = req.user.id;

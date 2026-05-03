@@ -242,6 +242,56 @@ body {
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
 }
 
+.member-summary-item.active {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.member-summary-item.active .member-name {
+  color: white;
+}
+
+.member-summary-item.active .member-status {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.single-member-summary {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  border-radius: 12px;
+  color: white;
+}
+
+.single-member-summary .member-avatar {
+  font-size: 2.5rem;
+}
+
+.single-member-summary .member-name {
+  font-size: 1.2rem;
+  font-weight: 600;
+  flex: 1;
+}
+
+.single-member-summary .summary-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: right;
+}
+
+.single-member-summary .detail-item {
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+.single-member-summary .detail-item.warning {
+  color: #ffeb3b;
+  font-weight: 600;
+}
+
 .member-summary-item .member-avatar {
   font-size: 2rem;
 }
@@ -291,9 +341,9 @@ body {
 }
 
 .tab-btn.active {
-  background: white;
-  color: #667eea;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  background: linear-gradient(135deg, #5a6fd8, #6a5acd);
+  color: white;
+  box-shadow: 0 4px 12px rgba(90, 111, 216, 0.5);
 }
 
 .member-tag {
@@ -422,6 +472,17 @@ body {
   background: #ffebee;
   color: #c62828;
   cursor: not-allowed;
+}
+
+.dosing-button.disabled {
+  background: #e0e0e0;
+  color: #9e9e9e;
+  cursor: not-allowed;
+}
+
+.dosing-button.disabled:hover {
+  transform: none;
+  box-shadow: none;
 }
 
 .medicine-header {

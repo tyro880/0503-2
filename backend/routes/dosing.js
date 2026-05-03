@@ -9,8 +9,7 @@ const {
   getTodayDosingRecords,
   checkDosingConflict,
   calculateRemainingDays,
-  getFamilyMemberByUserId,
-  isAdmin
+  getFamilyMemberByUserId
 } = require('../database');
 const { requireAuth } = require('../middleware/auth');
 
@@ -23,7 +22,6 @@ router.post('/check-conflict', requireAuth, (req, res) => {
     }
     
     const userId = req.user.id;
-    const userIsAdmin = isAdmin(userId);
     const userMember = getFamilyMemberByUserId(userId);
     
     const medicines = readMedicines();
@@ -33,8 +31,8 @@ router.post('/check-conflict', requireAuth, (req, res) => {
       return res.status(404).json({ error: '药品不存在' });
     }
     
-    if (!userIsAdmin && userMember && medicine.member_id !== userMember.id) {
-      return res.status(403).json({ error: '权限不足，无法操作此药品' });
+    if (userMember && medicine.member_id !== userMember.id) {
+      return res.status(403).json({ error: '仅本人可操作此药品' });
     }
     
     const existingRecords = readDosingRecords();
@@ -64,7 +62,6 @@ router.post('/take', requireAuth, (req, res) => {
     }
     
     const userId = req.user.id;
-    const userIsAdmin = isAdmin(userId);
     const userMember = getFamilyMemberByUserId(userId);
     
     const medicines = readMedicines();
@@ -76,8 +73,8 @@ router.post('/take', requireAuth, (req, res) => {
     
     const medicine = medicines[medicineIndex];
     
-    if (!userIsAdmin && userMember && medicine.member_id !== userMember.id) {
-      return res.status(403).json({ error: '权限不足，无法操作此药品' });
+    if (userMember && medicine.member_id !== userMember.id) {
+      return res.status(403).json({ error: '仅本人可操作此药品' });
     }
     
     if (!medicine.dosing_plan || !medicine.dosing_plan.enabled) {

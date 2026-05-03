@@ -15,7 +15,7 @@
     "dosing_plan": {
       "enabled": true,
       "times_per_day": 1,
-      "pills_per_time": 1,
+      "pills_per_time": 3,
       "timing": "after_meal"
     }
   },
@@ -110,5 +110,25 @@
     "location": "231",
     "notes": null,
     "created_at": "2026-05-03T09:11:49.413Z"
+  },
+  {
+    "id": 8,
+    "member_id": 2,
+    "name": "312",
+    "specification": "3213",
+    "production_date": "2026-05-09",
+    "validity_months": 231,
+    "expiry_date": "2045-08-09",
+    "quantity": 207,
+    "location": "132",
+    "notes": "1231",
+    "category": "外用药",
+    "dosing_plan": {
+      "enabled": true,
+      "times_per_day": 3,
+      "pills_per_time": 2,
+      "timing": "after_meal"
+    },
+    "created_at": "2026-05-03T11:29:51.585Z"
   }
 ]

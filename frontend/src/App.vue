@@ -61,23 +61,49 @@
       <div v-if="isCurrentUserAdmin" class="summary-panel">
         <div class="summary-header">
           <h3>📋 今日待服用汇总</h3>
-          <span class="summary-total" :class="{'all-completed': todaySummary?.overall?.is_all_completed}">
+          <span 
+            v-if="selectedMemberId === null" 
+            class="summary-total" 
+            :class="{'all-completed': todaySummary?.overall?.is_all_completed}"
+          >
             {{ todaySummary?.overall?.is_all_completed ? '✅ 全部完成' : `⏳ 剩余 ${todaySummary?.overall?.total_pending || 0} 项待打卡` }}
+          </span>
+          <span 
+            v-else 
+            class="summary-total" 
+            :class="{'all-completed': currentMemberSummary?.is_all_completed}"
+          >
+            {{ currentMemberSummary?.is_all_completed ? '✅ 全部完成' : `⏳ 剩余 ${currentMemberSummary?.pending_count || 0} 项待打卡` }}
           </span>
         </div>
         
-        <div class="member-summary-list">
+        <div class="member-summary-list" v-if="selectedMemberId === null">
           <div 
             v-for="item in todaySummary?.by_member" 
             :key="item.member_id" 
             class="member-summary-item"
-            :class="{ 'clickable': isCurrentUserAdmin }"
+            :class="{ 
+              'clickable': isCurrentUserAdmin, 
+              'active': selectedMemberId === item.member_id 
+            }"
             @click="switchToMember(item.member_id)"
           >
             <span class="member-avatar">{{ item.member_avatar }}</span>
             <span class="member-name">{{ item.member_name }}</span>
             <span class="member-status" :class="{'completed': item.is_all_completed}">
               {{ item.is_all_completed ? '✅ 全部完成' : `${item.pending_count} 项待打卡` }}
+            </span>
+          </div>
+        </div>
+        
+        <div class="single-member-summary" v-else-if="currentMemberSummary">
+          <span class="member-avatar">{{ currentMemberSummary.member_avatar }}</span>
+          <span class="member-name">{{ currentMemberSummary.member_name }}</span>
+          <div class="summary-detail">
+            <span class="detail-item">今日需服用：{{ currentMemberSummary.total_doses_today }} 次</span>
+            <span class="detail-item">已完成：{{ currentMemberSummary.completed_doses_today }} 次</span>
+            <span class="detail-item" :class="{'warning': !currentMemberSummary.is_all_completed}">
+              待打卡：{{ currentMemberSummary.pending_count }} 次
             </span>
           </div>
         </div>
@@ -145,14 +171,18 @@
             <button
               class="dosing-button"
               :class="{
-                'available': !medicine.is_today_completed && medicine.quantity >= medicine.dosing_plan.pills_per_time,
+                'available': !medicine.is_today_completed && medicine.quantity >= medicine.dosing_plan.pills_per_time && isMedicineOwner(medicine),
                 'taken': medicine.is_today_completed,
-                'empty': medicine.quantity < medicine.dosing_plan.pills_per_time
+                'empty': medicine.quantity < medicine.dosing_plan.pills_per_time,
+                'disabled': !isMedicineOwner(medicine)
               }"
-              :disabled="medicine.is_today_completed || medicine.quantity < medicine.dosing_plan.pills_per_time"
+              :disabled="medicine.is_today_completed || medicine.quantity < medicine.dosing_plan.pills_per_time || !isMedicineOwner(medicine)"
               @click="handleTakeMedicine(medicine)"
             >
-              <span v-if="medicine.is_today_completed">
+              <span v-if="!isMedicineOwner(medicine)">
+                🔒 仅本人可操作
+              </span>
+              <span v-else-if="medicine.is_today_completed">
                 ✅ 今日已完成
               </span>
               <span v-else-if="medicine.quantity < medicine.dosing_plan.pills_per_time">
@@ -501,6 +531,12 @@ export default {
     isCurrentUserAdmin() {
       return this.currentUser?.role === 'admin'
     },
+    currentMemberSummary() {
+      if (!this.todaySummary || !this.todaySummary.by_member || this.selectedMemberId === null) {
+        return null
+      }
+      return this.todaySummary.by_member.find(item => item.member_id === this.selectedMemberId)
+    },
     expiringSoonCount() {
       return this.medicines.filter(m => this.isExpiringSoon(m)).length
     },
@@ -617,6 +653,11 @@ export default {
       return this.familyMembers.find(m => m.id === memberId)
     },
 
+    isMedicineOwner(medicine) {
+      if (!this.currentMember) return false
+      return medicine.member_id === this.currentMember.id
+    },
+
     getTimingText(timing) {
       const timingMap = {
         'before_meal': '饭前',
@@ -717,6 +758,16 @@ export default {
     },
 
     async saveMedicine() {
+      const name = this.form.name?.trim() || ''
+      if (!name) {
+        this.showToastMessage('药品名称不能为空')
+        return
+      }
+      if (/^\d+$/.test(name)) {
+        this.showToastMessage('药品名称不能为纯数字')
+        return
+      }
+
       this.loading = true
       try {
         const data = {
