@@ -18,6 +18,10 @@
         <div class="stat-value">{{ expiredCount }}</div>
         <div class="stat-label" style="color: #ff8a80;">已过期</div>
       </div>
+      <div class="stat-item">
+        <div class="stat-value">{{ lowStockCount }}</div>
+        <div class="stat-label" style="color: #ff8a80;">余量不足</div>
+      </div>
     </div>
 
     <button class="add-button" @click="showAddModal = true">
@@ -29,16 +33,46 @@
         class="medicine-card"
         :class="{
           'expiring-soon': isExpiringSoon(medicine),
-          'expired': isExpired(medicine)
+          'expired': isExpired(medicine),
+          'low-stock': medicine.is_low_stock,
+          'today-completed': medicine.is_today_completed
         }"
         v-for="medicine in medicines"
         :key="medicine.id"
       >
+        <div class="card-header" v-if="medicine.dosing_plan?.enabled">
+          <button
+            class="dosing-button"
+            :class="{
+              'available': !medicine.is_today_completed && medicine.quantity >= medicine.dosing_plan.pills_per_time,
+              'taken': medicine.is_today_completed,
+              'empty': medicine.quantity < medicine.dosing_plan.pills_per_time
+            }"
+            :disabled="medicine.is_today_completed || medicine.quantity < medicine.dosing_plan.pills_per_time"
+            @click="handleTakeMedicine(medicine)"
+          >
+            <span v-if="medicine.is_today_completed">
+              ✅ 今日已完成
+            </span>
+            <span v-else-if="medicine.quantity < medicine.dosing_plan.pills_per_time">
+              ⚠️ 余量不足
+            </span>
+            <span v-else>
+              今日待服用 {{ medicine.dosing_plan.times_per_day - (medicine.today_taken || 0) }} 次
+            </span>
+          </button>
+        </div>
+
         <div class="medicine-header">
-          <h3 class="medicine-name">{{ medicine.name }}</h3>
-          <span class="expiry-badge" :class="getExpiryClass(medicine)">
-            {{ getExpiryStatus(medicine) }}
-          </span>
+          <div class="title-row">
+            <h3 class="medicine-name">{{ medicine.name }}</h3>
+            <span class="category-badge" :class="medicine.category">{{ medicine.category || '其他' }}</span>
+          </div>
+          <div class="badges">
+            <span class="expiry-badge" :class="getExpiryClass(medicine)">
+              {{ getExpiryStatus(medicine) }}
+            </span>
+          </div>
         </div>
 
         <div class="medicine-info">
@@ -50,9 +84,21 @@
             <span class="label">有效期</span>
             <span class="value">{{ formatDate(medicine.expiry_date) }}</span>
           </div>
-          <div class="info-item" v-if="medicine.quantity !== null">
+          <div class="info-item">
             <span class="label">余量</span>
-            <span class="value">{{ medicine.quantity }} 盒</span>
+            <span class="value">
+              {{ medicine.quantity }} 粒
+              <span v-if="medicine.remaining_days !== null" class="days-text">
+                (约{{ medicine.remaining_days }}天)
+              </span>
+            </span>
+          </div>
+          <div class="info-item" v-if="medicine.dosing_plan?.enabled">
+            <span class="label">服用计划</span>
+            <span class="value">
+              每日{{ medicine.dosing_plan.times_per_day }}次，每次{{ medicine.dosing_plan.pills_per_time }}粒
+              ({{ getTimingText(medicine.dosing_plan.timing) }})
+            </span>
           </div>
           <div class="info-item" v-if="medicine.location">
             <span class="label">位置</span>
@@ -63,6 +109,16 @@
             <span class="value">{{ medicine.notes }}</span>
           </div>
         </div>
+
+        <div class="low-stock-warning" v-if="medicine.is_low_stock">
+          ⚠️ 余量不足，请及时补货
+        </div>
+
+        <div class="card-actions">
+          <button class="edit-btn" @click="editMedicine(medicine)">
+            ✏️ 编辑
+          </button>
+        </div>
       </div>
     </div>
 
@@ -72,81 +128,140 @@
     </div>
 
     <div class="modal-overlay" v-if="showAddModal" @click.self="closeModal">
-      <div class="modal-content">
+      <div class="modal-content large-modal">
         <div class="modal-header">
-          <h2>新增药品</h2>
+          <h2>{{ editingMedicine ? '编辑药品' : '新增药品' }}</h2>
           <button class="close-button" @click="closeModal">&times;</button>
         </div>
 
-        <form @submit.prevent="addMedicine">
-          <div class="form-group">
-            <label>药品名称 <span class="required">*</span></label>
-            <input
-              v-model="form.name"
-              type="text"
-              placeholder="请输入药品名称"
-              required
-            />
-          </div>
-
-          <div class="form-group">
-            <label>规格</label>
-            <input
-              v-model="form.specification"
-              type="text"
-              placeholder="例如：0.25g × 24粒"
-            />
-          </div>
-
-          <div class="form-row">
+        <form @submit.prevent="saveMedicine">
+          <div class="form-section">
+            <h3 class="section-subtitle">基本信息</h3>
             <div class="form-group">
-              <label>生产日期 <span class="required">*</span></label>
+              <label>药品名称 <span class="required">*</span></label>
               <input
-                v-model="form.production_date"
-                type="date"
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label>有效期月数 <span class="required">*</span></label>
-              <input
-                v-model.number="form.validity_months"
-                type="number"
-                min="1"
-                placeholder="例如：24"
-                required
-              />
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>余量（盒）</label>
-              <input
-                v-model.number="form.quantity"
-                type="number"
-                min="0"
-                placeholder="例如：2"
-              />
-            </div>
-
-            <div class="form-group">
-              <label>存放位置</label>
-              <input
-                v-model="form.location"
+                v-model="form.name"
                 type="text"
-                placeholder="例如：客厅药箱第一层"
+                placeholder="请输入药品名称"
+                required
               />
+            </div>
+
+            <div class="form-group">
+              <label>药品类别</label>
+              <select v-model="form.category">
+                <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>规格</label>
+              <input
+                v-model="form.specification"
+                type="text"
+                placeholder="例如：0.25g × 24粒"
+              />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>生产日期 <span class="required">*</span></label>
+                <input
+                  v-model="form.production_date"
+                  type="date"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label>有效期月数 <span class="required">*</span></label>
+                <input
+                  v-model.number="form.validity_months"
+                  type="number"
+                  min="1"
+                  placeholder="例如：24"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>余量（粒）</label>
+                <input
+                  v-model.number="form.quantity"
+                  type="number"
+                  min="0"
+                  placeholder="例如：24"
+                />
+              </div>
+
+              <div class="form-group">
+                <label>存放位置</label>
+                <input
+                  v-model="form.location"
+                  type="text"
+                  placeholder="例如：客厅药箱第一层"
+                />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>备注</label>
+              <textarea
+                v-model="form.notes"
+                placeholder="其他说明信息..."
+              ></textarea>
             </div>
           </div>
 
-          <div class="form-group">
-            <label>备注</label>
-            <textarea
-              v-model="form.notes"
-              placeholder="其他说明信息..."
-            ></textarea>
+          <div class="form-section">
+            <h3 class="section-subtitle">服用计划</h3>
+            
+            <div class="form-group">
+              <label class="checkbox-label">
+                <input 
+                  type="checkbox" 
+                  v-model="form.dosing_plan.enabled"
+                />
+                启用服用计划
+              </label>
+            </div>
+
+            <div v-if="form.dosing_plan.enabled" class="dosing-plan-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label>每日服用次数</label>
+                  <input
+                    v-model.number="form.dosing_plan.times_per_day"
+                    type="number"
+                    min="1"
+                    max="10"
+                    placeholder="例如：3"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label>每次服用粒数</label>
+                  <input
+                    v-model.number="form.dosing_plan.pills_per_time"
+                    type="number"
+                    min="1"
+                    max="20"
+                    placeholder="例如：2"
+                  />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>服用时间</label>
+                <select v-model="form.dosing_plan.timing">
+                  <option value="before_meal">饭前</option>
+                  <option value="after_meal">饭后</option>
+                  <option value="with_meal">随餐</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div class="form-actions">
@@ -154,11 +269,58 @@
               取消
             </button>
             <button type="submit" class="btn btn-primary" :disabled="loading">
-              {{ loading ? '添加中...' : '确认添加' }}
+              {{ loading ? '保存中...' : (editingMedicine ? '保存修改' : '确认添加') }}
             </button>
           </div>
         </form>
       </div>
+    </div>
+
+    <div class="modal-overlay conflict-modal" v-if="showConflictModal">
+      <div class="modal-content conflict-content">
+        <div class="conflict-header">
+          <div class="conflict-icon">⚠️</div>
+          <h2 class="conflict-title">服用冲突提醒</h2>
+        </div>
+        
+        <div class="conflict-body" v-if="currentConflict">
+          <p class="conflict-message">{{ currentConflict.rule.message }}</p>
+          
+          <div class="conflict-details">
+            <div class="detail-item">
+              <span class="detail-label">当前药品：</span>
+              <span class="detail-value">{{ currentMedicine?.name }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">已服药品：</span>
+              <span class="detail-value">{{ currentConflict.existingMedicine?.name }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">建议间隔：</span>
+              <span class="detail-value">{{ currentConflict.rule.intervalHours }} 小时</span>
+            </div>
+            <div class="detail-item highlight">
+              <span class="detail-label">还需等待：</span>
+              <span class="detail-value warning-text">{{ currentConflict.remainingHours }} 小时</span>
+            </div>
+          </div>
+          
+          <p class="conflict-note">是否确认服用？</p>
+        </div>
+        
+        <div class="conflict-actions">
+          <button class="btn btn-secondary" @click="cancelConflict">
+            取消
+          </button>
+          <button class="btn btn-danger" @click="forceTakeMedicine">
+            确认服用
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" :class="{ 'show': showToast }">
+      {{ toastMessage }}
     </div>
   </div>
 </template>
@@ -171,16 +333,30 @@ export default {
   data() {
     return {
       medicines: [],
+      categories: ['感冒药', '退烧药', '抗生素', '益生菌', '维生素', '外用药', '其他'],
       showAddModal: false,
+      showConflictModal: false,
       loading: false,
+      editingMedicine: null,
+      currentMedicine: null,
+      currentConflict: null,
+      showToast: false,
+      toastMessage: '',
       form: {
         name: '',
+        category: '其他',
         specification: '',
         production_date: '',
         validity_months: '',
         quantity: '',
         location: '',
-        notes: ''
+        notes: '',
+        dosing_plan: {
+          enabled: false,
+          times_per_day: 1,
+          pills_per_time: 1,
+          timing: 'after_meal'
+        }
       }
     }
   },
@@ -190,6 +366,9 @@ export default {
     },
     expiredCount() {
       return this.medicines.filter(m => this.isExpired(m)).length
+    },
+    lowStockCount() {
+      return this.medicines.filter(m => m.is_low_stock).length
     }
   },
   mounted() {
@@ -202,23 +381,132 @@ export default {
         this.medicines = response.data
       } catch (error) {
         console.error('获取药品列表失败:', error)
-        alert('获取药品列表失败，请检查后端服务是否启动')
+        this.showToastMessage('获取药品列表失败，请检查后端服务是否启动')
       }
     },
 
-    async addMedicine() {
+    getTimingText(timing) {
+      const timingMap = {
+        'before_meal': '饭前',
+        'after_meal': '饭后',
+        'with_meal': '随餐'
+      }
+      return timingMap[timing] || timing
+    },
+
+    showToastMessage(message) {
+      this.toastMessage = message
+      this.showToast = true
+      setTimeout(() => {
+        this.showToast = false
+      }, 3000)
+    },
+
+    async handleTakeMedicine(medicine) {
+      try {
+        const response = await axios.post('/api/dosing/check-conflict', {
+          medicine_id: medicine.id
+        })
+        
+        if (response.data.has_conflict) {
+          this.currentMedicine = medicine
+          this.currentConflict = response.data.conflict_info
+          this.showConflictModal = true
+        } else {
+          await this.executeTakeMedicine(medicine.id, false)
+        }
+      } catch (error) {
+        console.error('检查冲突失败:', error)
+        this.showToastMessage('操作失败: ' + (error.response?.data?.error || error.message))
+      }
+    },
+
+    async executeTakeMedicine(medicineId, skipConflict) {
+      try {
+        const response = await axios.post('/api/dosing/take', {
+          medicine_id: medicineId,
+          skip_conflict: skipConflict
+        })
+        
+        if (response.data.success) {
+          this.showToastMessage(`✅ 服用打卡成功！剩余 ${response.data.medicine.quantity} 粒`)
+          
+          const index = this.medicines.findIndex(m => m.id === medicineId)
+          if (index !== -1) {
+            this.medicines[index] = {
+              ...this.medicines[index],
+              ...response.data.medicine
+            }
+          }
+        }
+      } catch (error) {
+        console.error('打卡失败:', error)
+        this.showToastMessage('打卡失败: ' + (error.response?.data?.error || error.message))
+      }
+    },
+
+    async forceTakeMedicine() {
+      if (this.currentMedicine) {
+        await this.executeTakeMedicine(this.currentMedicine.id, true)
+      }
+      this.cancelConflict()
+    },
+
+    cancelConflict() {
+      this.showConflictModal = false
+      this.currentMedicine = null
+      this.currentConflict = null
+    },
+
+    editMedicine(medicine) {
+      this.editingMedicine = medicine
+      this.form = {
+        name: medicine.name,
+        category: medicine.category || '其他',
+        specification: medicine.specification || '',
+        production_date: medicine.production_date || '',
+        validity_months: medicine.validity_months || '',
+        quantity: medicine.quantity || 0,
+        location: medicine.location || '',
+        notes: medicine.notes || '',
+        dosing_plan: medicine.dosing_plan ? { ...medicine.dosing_plan } : {
+          enabled: false,
+          times_per_day: 1,
+          pills_per_time: 1,
+          timing: 'after_meal'
+        }
+      }
+      this.showAddModal = true
+    },
+
+    async saveMedicine() {
       this.loading = true
       try {
         const data = {
-          ...this.form,
-          quantity: this.form.quantity || 0
+          name: this.form.name,
+          category: this.form.category,
+          specification: this.form.specification,
+          production_date: this.form.production_date,
+          validity_months: this.form.validity_months,
+          quantity: this.form.quantity || 0,
+          location: this.form.location,
+          notes: this.form.notes,
+          dosing_plan: this.form.dosing_plan
         }
-        await axios.post('/api/medicines', data)
+        
+        if (this.editingMedicine) {
+          await axios.put(`/api/medicines/${this.editingMedicine.id}`, data)
+          this.showToastMessage('药品更新成功！')
+        } else {
+          await axios.post('/api/medicines', data)
+          this.showToastMessage('药品添加成功！')
+        }
+        
         await this.fetchMedicines()
         this.closeModal()
       } catch (error) {
-        console.error('添加药品失败:', error)
-        alert('添加药品失败: ' + (error.response?.data?.error || error.message))
+        console.error('保存失败:', error)
+        this.showToastMessage('保存失败: ' + (error.response?.data?.error || error.message))
       } finally {
         this.loading = false
       }
@@ -226,18 +514,26 @@ export default {
 
     closeModal() {
       this.showAddModal = false
+      this.editingMedicine = null
       this.resetForm()
     },
 
     resetForm() {
       this.form = {
         name: '',
+        category: '其他',
         specification: '',
         production_date: '',
         validity_months: '',
         quantity: '',
         location: '',
-        notes: ''
+        notes: '',
+        dosing_plan: {
+          enabled: false,
+          times_per_day: 1,
+          pills_per_time: 1,
+          timing: 'after_meal'
+        }
       }
     },
 

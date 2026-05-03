@@ -55,17 +55,18 @@ body {
 
 .medicine-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
   gap: 20px;
 }
 
 .medicine-card {
   background: white;
   border-radius: 12px;
-  padding: 20px;
+  padding: 0;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   transition: all 0.3s ease;
   position: relative;
+  overflow: hidden;
 }
 
 .medicine-card:hover {
@@ -74,20 +75,72 @@ body {
 }
 
 .medicine-card.expiring-soon {
-  border-left: 4px solid #ff9800;
-  background: linear-gradient(to right, #fff8e1, white);
+  border-top: 4px solid #ff9800;
 }
 
 .medicine-card.expired {
-  border-left: 4px solid #f44336;
-  background: linear-gradient(to right, #ffebee, white);
+  border-top: 4px solid #f44336;
+}
+
+.medicine-card.low-stock {
+  border-bottom: 4px solid #f44336;
+}
+
+.medicine-card.today-completed {
+  background: linear-gradient(to bottom, #e8f5e9, white);
+}
+
+.card-header {
+  padding: 15px 20px;
+  background: linear-gradient(135deg, #f5f5f5, #e0e0e0);
+  border-bottom: 1px solid #eee;
+}
+
+.dosing-button {
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: #9e9e9e;
+  color: white;
+}
+
+.dosing-button.available {
+  background: linear-gradient(135deg, #4CAF50, #8BC34A);
+  color: white;
+}
+
+.dosing-button.available:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+}
+
+.dosing-button.taken {
+  background: #9e9e9e;
+  color: #616161;
+  cursor: not-allowed;
+}
+
+.dosing-button.empty {
+  background: #ffebee;
+  color: #c62828;
+  cursor: not-allowed;
 }
 
 .medicine-header {
+  padding: 15px 20px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.title-row {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 15px;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .medicine-name {
@@ -96,12 +149,56 @@ body {
   color: #333;
 }
 
-.medicine-card.expiring-soon .medicine-name {
-  color: #ff9800;
+.category-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #e3f2fd;
+  color: #1565c0;
+  width: fit-content;
 }
 
-.medicine-card.expired .medicine-name {
-  color: #f44336;
+.category-badge.感冒药 {
+  background: #fff3e0;
+  color: #e65100;
+}
+
+.category-badge.退烧药 {
+  background: #ffebee;
+  color: #c62828;
+}
+
+.category-badge.抗生素 {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.category-badge.益生菌 {
+  background: #fffde7;
+  color: #f57f17;
+}
+
+.category-badge.维生素 {
+  background: #fce4ec;
+  color: #880e4f;
+}
+
+.category-badge.外用药 {
+  background: #e0f7fa;
+  color: #006064;
+}
+
+.category-badge.其他 {
+  background: #f5f5f5;
+  color: #616161;
+}
+
+.badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .expiry-badge {
@@ -127,14 +224,15 @@ body {
 }
 
 .medicine-info {
+  padding: 15px 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .info-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   font-size: 0.95rem;
   color: #555;
 }
@@ -142,11 +240,57 @@ body {
 .info-item .label {
   font-weight: 500;
   color: #333;
-  min-width: 60px;
+  min-width: 70px;
+  flex-shrink: 0;
 }
 
 .info-item .value {
   flex: 1;
+  word-break: break-word;
+}
+
+.days-text {
+  color: #666;
+  font-size: 0.9rem;
+  margin-left: 4px;
+}
+
+.low-stock-warning {
+  background: linear-gradient(90deg, #ffebee, #ffcdd2);
+  color: #c62828;
+  padding: 10px 20px;
+  font-weight: 600;
+  text-align: center;
+  border-top: 1px solid #ef9a9a;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.card-actions {
+  display: flex;
+  gap: 10px;
+  padding: 15px 20px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.edit-btn {
+  flex: 1;
+  background: #f5f5f5;
+  color: #666;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.edit-btn:hover {
+  background: #e0e0e0;
 }
 
 .modal-overlay {
@@ -160,6 +304,7 @@ body {
   justify-content: center;
   align-items: center;
   z-index: 1000;
+  padding: 20px;
 }
 
 .modal-content {
@@ -171,6 +316,10 @@ body {
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.modal-content.large-modal {
+  max-width: 550px;
 }
 
 .modal-header {
@@ -206,8 +355,33 @@ body {
   color: #333;
 }
 
+.form-section {
+  margin-bottom: 25px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #eee;
+}
+
+.form-section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.section-subtitle {
+  font-size: 1.1rem;
+  color: #333;
+  margin-bottom: 15px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #667eea;
+  display: inline-block;
+}
+
 .form-group {
   margin-bottom: 20px;
+}
+
+.form-group:last-child {
+  margin-bottom: 0;
 }
 
 .form-group label {
@@ -247,6 +421,27 @@ body {
   min-height: 80px;
 }
 
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 0;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.dosing-plan-form {
+  background: #f8f9fa;
+  padding: 20px;
+  border-radius: 8px;
+  margin-top: 15px;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -275,9 +470,14 @@ body {
   color: white;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
@@ -287,6 +487,16 @@ body {
 
 .btn-secondary:hover {
   background: #e0e0e0;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #f44336, #e91e63);
+  color: white;
+}
+
+.btn-danger:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(244, 67, 54, 0.4);
 }
 
 .empty-state {
@@ -328,6 +538,109 @@ body {
   opacity: 0.9;
 }
 
+.conflict-modal .modal-content {
+  max-width: 420px;
+}
+
+.conflict-header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.conflict-icon {
+  font-size: 3rem;
+  margin-bottom: 10px;
+}
+
+.conflict-title {
+  font-size: 1.3rem;
+  color: #f44336;
+}
+
+.conflict-message {
+  text-align: center;
+  font-size: 1rem;
+  color: #333;
+  margin-bottom: 20px;
+  padding: 15px;
+  background: #fff3e0;
+  border-radius: 8px;
+  border-left: 4px solid #ff9800;
+}
+
+.conflict-details {
+  background: #f5f5f5;
+  padding: 15px;
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.detail-item {
+  display: flex;
+  padding: 8px 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.detail-item:last-child {
+  border-bottom: none;
+}
+
+.detail-item.highlight {
+  background: #ffebee;
+  margin: 0 -15px;
+  padding: 12px 15px;
+  margin-top: 8px;
+  border-radius: 4px;
+}
+
+.detail-label {
+  color: #666;
+  min-width: 90px;
+}
+
+.detail-value {
+  font-weight: 600;
+  color: #333;
+}
+
+.warning-text {
+  color: #f44336;
+  font-size: 1.1rem;
+}
+
+.conflict-note {
+  text-align: center;
+  color: #666;
+  margin-bottom: 15px;
+  font-size: 0.95rem;
+}
+
+.conflict-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%) translateY(100px);
+  background: rgba(0, 0, 0, 0.85);
+  color: white;
+  padding: 15px 30px;
+  border-radius: 8px;
+  font-size: 1rem;
+  z-index: 2000;
+  opacity: 0;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.toast.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+
 @media (max-width: 768px) {
   .medicine-grid {
     grid-template-columns: 1fr;
@@ -344,5 +657,11 @@ body {
   .stats-bar {
     flex-direction: column;
     gap: 15px;
+  }
+
+  .form-actions,
+  .conflict-actions,
+  .card-actions {
+    flex-direction: column;
   }
 }
