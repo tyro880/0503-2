@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "category1": "感冒药",
+    "category2": "退烧药",
+    "intervalHours": 4,
+    "message": "感冒药与退烧药建议间隔4小时服用"
+  },
+  {
+    "id": 2,
+    "category1": "退烧药",
+    "category2": "退烧药",
+    "intervalHours": 6,
+    "message": "退烧药建议间隔6小时以上服用"
+  },
+  {
+    "id": 3,
+    "category1": "抗生素",
+    "category2": "益生菌",
+    "intervalHours": 2,
+    "message": "抗生素与益生菌建议间隔2小时服用"
+  }
+]
