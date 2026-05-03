@@ -50,15 +50,24 @@
           <span class="user-name">{{ currentUser?.real_name || currentUser?.username }}</span>
           <span v-if="isCurrentUserAdmin" class="admin-badge">管理员</span>
         </div>
-        <button class="logout-btn" @click="handleLogout">退出登录</button>
+        <div class="top-bar-actions">
+          <button v-if="currentView === 'home'" class="stats-btn" @click="goToDashboard">
+            📊 数据看板
+          </button>
+          <button v-else class="back-btn" @click="goToHome">
+            ← 返回首页
+          </button>
+          <button class="logout-btn" @click="handleLogout">退出登录</button>
+        </div>
       </div>
 
-      <div class="header">
-        <h1>💊 家庭药品管理系统</h1>
-        <p>轻松管理家中药品，远离过期风险</p>
-      </div>
+      <div v-if="currentView === 'home'">
+        <div class="header">
+          <h1>💊 家庭药品管理系统</h1>
+          <p>轻松管理家中药品，远离过期风险</p>
+        </div>
 
-      <div v-if="isCurrentUserAdmin" class="summary-panel">
+        <div v-if="isCurrentUserAdmin" class="summary-panel">
         <div class="summary-header">
           <h3>📋 今日待服用汇总</h3>
           <span 
@@ -256,6 +265,91 @@
       <div class="empty-state" v-else>
         <h3>暂无药品</h3>
         <p>点击"新增药品"按钮添加您的第一个药品</p>
+      </div>
+      </div>
+
+      <div v-else-if="currentView === 'dashboard'" class="dashboard-container">
+        <div class="dashboard-header">
+          <h2>📊 数据看板</h2>
+          <p>查看服药规律和补货预测</p>
+        </div>
+
+        <div class="dashboard-filter-tabs" v-if="isCurrentUserAdmin">
+          <button 
+            class="filter-tab-btn" 
+            :class="{ 'active': selectedDashboardMemberId === null }"
+            @click="selectedDashboardMemberId = null; fetchDashboardData()"
+          >
+            全部成员
+          </button>
+          <button 
+            v-for="member in familyMembers" 
+            :key="member.id"
+            class="filter-tab-btn" 
+            :class="{ 'active': selectedDashboardMemberId === member.id }"
+            @click="selectedDashboardMemberId = member.id; fetchDashboardData()"
+          >
+            {{ member.avatar }} {{ member.name }}
+          </button>
+        </div>
+
+        <div class="dashboard-section">
+          <div class="section-header">
+            <h3>📈 过去30天服用完成率</h3>
+            <span class="section-desc">虚线=应服次数，实线=实际完成</span>
+          </div>
+          <div class="chart-container">
+            <canvas ref="lineChartCanvas" class="chart-canvas"></canvas>
+          </div>
+          <div v-if="dailyDosingStats.length === 0" class="chart-empty">
+            <p>暂无服药记录数据</p>
+          </div>
+        </div>
+
+        <div class="dashboard-section" v-if="isCurrentUserAdmin || weeklyAdherence.length > 0">
+          <div class="section-header">
+            <h3>👥 家庭成员服药依从性对比（本周）</h3>
+            <span class="section-desc">低于80%标红显示</span>
+          </div>
+          <div class="chart-container">
+            <canvas ref="barChartCanvas" class="chart-canvas"></canvas>
+          </div>
+          <div v-if="weeklyAdherence.length === 0" class="chart-empty">
+            <p>暂无成员服药数据</p>
+          </div>
+        </div>
+
+        <div class="dashboard-section">
+          <div class="section-header">
+            <h3>💊 智能补货预测</h3>
+            <span class="section-desc">基于实际打卡记录计算</span>
+          </div>
+          <div class="replenishment-list">
+            <div 
+              v-for="item in replenishmentData" 
+              :key="item.medicine_id" 
+              class="replenishment-item"
+              :class="{ 'urgent': item.needs_replenish_soon }"
+            >
+              <div class="item-header">
+                <span class="item-name">{{ item.name }}</span>
+                <span v-if="item.needs_replenish_soon" class="urgent-badge">
+                  🚨 建议{{ formatReplenishDate(item.replenish_date) }}补货
+                </span>
+              </div>
+              <div class="item-details">
+                <span class="detail-pill">当前余量：{{ item.current_quantity }} 粒</span>
+                <span class="detail-pill">日均消耗：{{ item.daily_consumption.toFixed(1) }} 粒</span>
+                <span class="detail-pill" :class="{'warning': item.remaining_days <= 7}">
+                  还可用：{{ item.remaining_days !== null ? item.remaining_days + ' 天' : '未知' }}
+                </span>
+              </div>
+            </div>
+            <div v-if="replenishmentData.length === 0" class="chart-empty">
+              <p>暂无需要补货的药品</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="modal-overlay" v-if="showAddModal" @click.self="closeModal">
@@ -485,6 +579,8 @@ export default {
   name: 'App',
   data() {
     return {
+      currentView: 'home',
+      
       isLoggedIn: false,
       currentUser: null,
       currentMember: null,
@@ -524,7 +620,12 @@ export default {
           pills_per_time: 1,
           timing: 'after_meal'
         }
-      }
+      },
+
+      selectedDashboardMemberId: null,
+      dailyDosingStats: [],
+      weeklyAdherence: [],
+      replenishmentData: []
     }
   },
   computed: {
@@ -867,6 +968,283 @@ export default {
       if (!dateStr) return ''
       const date = new Date(dateStr)
       return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`
+    },
+
+    goToDashboard() {
+      this.currentView = 'dashboard'
+      this.selectedDashboardMemberId = this.isCurrentUserAdmin ? null : (this.currentMember?.id || null)
+      this.$nextTick(() => {
+        this.fetchDashboardData()
+      })
+    },
+
+    goToHome() {
+      this.currentView = 'home'
+      this.fetchMedicines()
+    },
+
+    async fetchDashboardData() {
+      await Promise.all([
+        this.fetchDailyDosingStats(),
+        this.fetchWeeklyAdherence(),
+        this.fetchReplenishmentData()
+      ])
+      this.$nextTick(() => {
+        this.drawLineChart()
+        this.drawBarChart()
+      })
+    },
+
+    async fetchDailyDosingStats() {
+      try {
+        const params = {}
+        if (this.selectedDashboardMemberId !== null) {
+          params.member_id = this.selectedDashboardMemberId
+        }
+        const response = await axios.get(`${API_BASE}/api/stats/daily-dosing`, { params })
+        this.dailyDosingStats = response.data
+      } catch (error) {
+        console.error('获取30天服药统计失败:', error)
+      }
+    },
+
+    async fetchWeeklyAdherence() {
+      try {
+        const response = await axios.get(`${API_BASE}/api/stats/weekly-adherence`)
+        this.weeklyAdherence = response.data
+      } catch (error) {
+        console.error('获取成员依从性失败:', error)
+      }
+    },
+
+    async fetchReplenishmentData() {
+      try {
+        const params = {}
+        if (this.selectedDashboardMemberId !== null) {
+          params.member_id = this.selectedDashboardMemberId
+        }
+        const response = await axios.get(`${API_BASE}/api/stats/replenishment`, { params })
+        this.replenishmentData = response.data
+      } catch (error) {
+        console.error('获取补货预测失败:', error)
+      }
+    },
+
+    formatReplenishDate(dateStr) {
+      if (!dateStr) return ''
+      const date = new Date(dateStr)
+      return `${date.getMonth() + 1}月${date.getDate()}日`
+    },
+
+    drawLineChart() {
+      const canvas = this.$refs.lineChartCanvas
+      if (!canvas || this.dailyDosingStats.length === 0) return
+
+      const ctx = canvas.getContext('2d')
+      const data = this.dailyDosingStats
+
+      const dpr = window.devicePixelRatio || 1
+      const rect = canvas.getBoundingClientRect()
+      canvas.width = rect.width * dpr
+      canvas.height = 300 * dpr
+      ctx.scale(dpr, dpr)
+
+      const width = rect.width
+      const height = 300
+      const padding = { top: 40, right: 30, bottom: 60, left: 50 }
+      const chartWidth = width - padding.left - padding.right
+      const chartHeight = height - padding.top - padding.bottom
+
+      ctx.clearRect(0, 0, width, height)
+
+      const maxExpected = Math.max(...data.map(d => d.expected))
+      const maxActual = Math.max(...data.map(d => d.actual))
+      const maxValue = Math.max(maxExpected, maxActual, 1)
+      const yStep = Math.ceil(maxValue / 5)
+      const yTicks = []
+      for (let i = 0; i <= Math.ceil(maxValue / yStep); i++) {
+        yTicks.push(i * yStep)
+      }
+
+      ctx.strokeStyle = '#e0e0e0'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(padding.left, padding.top)
+      ctx.lineTo(padding.left, height - padding.bottom)
+      ctx.lineTo(width - padding.right, height - padding.bottom)
+      ctx.stroke()
+
+      ctx.fillStyle = '#666'
+      ctx.font = '12px sans-serif'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'middle'
+      yTicks.forEach((tick, i) => {
+        const y = height - padding.bottom - (tick / yTicks[yTicks.length - 1]) * chartHeight
+        ctx.fillText(tick, padding.left - 10, y)
+
+        ctx.strokeStyle = '#f0f0f0'
+        ctx.beginPath()
+        ctx.moveTo(padding.left, y)
+        ctx.lineTo(width - padding.right, y)
+        ctx.stroke()
+      })
+
+      const pointsToShow = data.length > 15 ? 
+        data.filter((_, i) => i % Math.ceil(data.length / 10) === 0) : 
+        data
+
+      ctx.fillStyle = '#666'
+      ctx.font = '11px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      pointsToShow.forEach((d, i) => {
+        const x = padding.left + (data.indexOf(d) / (data.length - 1)) * chartWidth
+        const date = new Date(d.date)
+        const label = `${date.getMonth() + 1}/${date.getDate()}`
+        ctx.fillText(label, x, height - padding.bottom + 10)
+      })
+
+      ctx.setLineDash([5, 5])
+      ctx.strokeStyle = '#9e9e9e'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      data.forEach((d, i) => {
+        const x = padding.left + (i / (data.length - 1)) * chartWidth
+        const y = height - padding.bottom - (d.expected / yTicks[yTicks.length - 1]) * chartHeight
+        if (i === 0) {
+          ctx.moveTo(x, y)
+        } else {
+          ctx.lineTo(x, y)
+        }
+      })
+      ctx.stroke()
+      ctx.setLineDash([])
+
+      ctx.strokeStyle = '#4CAF50'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      data.forEach((d, i) => {
+        const x = padding.left + (i / (data.length - 1)) * chartWidth
+        const y = height - padding.bottom - (d.actual / yTicks[yTicks.length - 1]) * chartHeight
+        if (i === 0) {
+          ctx.moveTo(x, y)
+        } else {
+          ctx.lineTo(x, y)
+        }
+      })
+      ctx.stroke()
+
+      ctx.fillStyle = '#4CAF50'
+      data.forEach((d, i) => {
+        const x = padding.left + (i / (data.length - 1)) * chartWidth
+        const y = height - padding.bottom - (d.actual / yTicks[yTicks.length - 1]) * chartHeight
+        ctx.beginPath()
+        ctx.arc(x, y, 3, 0, Math.PI * 2)
+        ctx.fill()
+      })
+
+      ctx.font = '12px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.setLineDash([5, 5])
+      ctx.strokeStyle = '#9e9e9e'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(padding.left, 15)
+      ctx.lineTo(padding.left + 30, 15)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = '#666'
+      ctx.fillText('应服次数', padding.left + 35, 19)
+
+      ctx.strokeStyle = '#4CAF50'
+      ctx.beginPath()
+      ctx.moveTo(padding.left + 120, 15)
+      ctx.lineTo(padding.left + 150, 15)
+      ctx.stroke()
+      ctx.fillStyle = '#4CAF50'
+      ctx.fillText('实际完成', padding.left + 155, 19)
+    },
+
+    drawBarChart() {
+      const canvas = this.$refs.barChartCanvas
+      if (!canvas || this.weeklyAdherence.length === 0) return
+
+      const ctx = canvas.getContext('2d')
+      const data = this.weeklyAdherence
+
+      const dpr = window.devicePixelRatio || 1
+      const rect = canvas.getBoundingClientRect()
+      canvas.width = rect.width * dpr
+      canvas.height = 250 * dpr
+      ctx.scale(dpr, dpr)
+
+      const width = rect.width
+      const height = 250
+      const padding = { top: 40, right: 30, bottom: 80, left: 50 }
+      const chartWidth = width - padding.left - padding.right
+      const chartHeight = height - padding.top - padding.bottom
+
+      ctx.clearRect(0, 0, width, height)
+
+      const barWidth = Math.min(60, chartWidth / data.length - 20)
+      const gap = (chartWidth - barWidth * data.length) / (data.length + 1)
+
+      ctx.strokeStyle = '#e0e0e0'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(padding.left, padding.top)
+      ctx.lineTo(padding.left, height - padding.bottom)
+      ctx.lineTo(width - padding.right, height - padding.bottom)
+      ctx.stroke()
+
+      const yTicks = [0, 20, 40, 60, 80, 100]
+      ctx.fillStyle = '#666'
+      ctx.font = '12px sans-serif'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'middle'
+      yTicks.forEach((tick, i) => {
+        const y = height - padding.bottom - (tick / 100) * chartHeight
+        ctx.fillText(tick + '%', padding.left - 10, y)
+
+        ctx.strokeStyle = '#f0f0f0'
+        ctx.beginPath()
+        ctx.moveTo(padding.left, y)
+        ctx.lineTo(width - padding.right, y)
+        ctx.stroke()
+      })
+
+      ctx.strokeStyle = '#ff5252'
+      ctx.setLineDash([3, 3])
+      ctx.beginPath()
+      const eightyY = height - padding.bottom - (80 / 100) * chartHeight
+      ctx.moveTo(padding.left, eightyY)
+      ctx.lineTo(width - padding.right, eightyY)
+      ctx.stroke()
+      ctx.setLineDash([])
+
+      data.forEach((d, i) => {
+        const x = padding.left + gap + i * (barWidth + gap)
+        const barHeight = (d.adherence_rate / 100) * chartHeight
+        const y = height - padding.bottom - barHeight
+
+        ctx.fillStyle = d.is_low ? '#f44336' : '#4CAF50'
+        ctx.fillRect(x, y, barWidth, barHeight)
+
+        ctx.fillStyle = d.is_low ? '#f44336' : '#333'
+        ctx.font = 'bold 14px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText(d.adherence_rate + '%', x + barWidth / 2, y - 8)
+
+        ctx.fillStyle = '#333'
+        ctx.font = '12px sans-serif'
+        const name = d.member_avatar + ' ' + d.member_name
+        ctx.fillText(name, x + barWidth / 2, height - padding.bottom + 20)
+      })
+
+      ctx.font = '12px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#666'
+      ctx.fillText('虚线：80%阈值', padding.left, 19)
     }
   }
 }
