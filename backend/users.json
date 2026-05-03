@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "username": "admin",
+    "password": "admin123",
+    "real_name": "我",
+    "role": "admin",
+    "created_at": "2026-05-03T11:14:37.871Z"
+  },
+  {
+    "id": 2,
+    "username": "father",
+    "password": "father123",
+    "real_name": "爸爸",
+    "role": "user",
+    "created_at": "2026-05-03T11:14:37.872Z"
+  },
+  {
+    "id": 3,
+    "username": "mother",
+    "password": "mother123",
+    "real_name": "妈妈",
+    "role": "user",
+    "created_at": "2026-05-03T11:14:37.873Z"
+  }
+]

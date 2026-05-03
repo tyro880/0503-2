@@ -4,6 +4,8 @@ const path = require('path');
 const medicinesDbPath = path.join(__dirname, 'medicines.json');
 const dosingRecordsDbPath = path.join(__dirname, 'dosing-records.json');
 const conflictRulesDbPath = path.join(__dirname, 'conflict-rules.json');
+const usersDbPath = path.join(__dirname, 'users.json');
+const familyMembersDbPath = path.join(__dirname, 'family-members.json');
 
 function calculateExpiryDate(productionDate, validityMonths) {
   if (!productionDate || !validityMonths) return null;
@@ -164,6 +166,55 @@ function checkDosingConflict(medicine, existingRecords) {
   return null;
 }
 
+function readUsers() {
+  return readData(usersDbPath);
+}
+
+function writeUsers(data) {
+  writeData(usersDbPath, data);
+}
+
+function readFamilyMembers() {
+  return readData(familyMembersDbPath);
+}
+
+function writeFamilyMembers(data) {
+  writeData(familyMembersDbPath, data);
+}
+
+function getNextUserId() {
+  return getNextId(usersDbPath);
+}
+
+function getNextFamilyMemberId() {
+  return getNextId(familyMembersDbPath);
+}
+
+function findUserByUsername(username) {
+  const users = readUsers();
+  return users.find(u => u.username === username);
+}
+
+function findUserById(id) {
+  const users = readUsers();
+  return users.find(u => u.id === parseInt(id));
+}
+
+function getFamilyMemberByUserId(userId) {
+  const members = readFamilyMembers();
+  return members.find(m => m.user_id === parseInt(userId));
+}
+
+function getFamilyMemberById(memberId) {
+  const members = readFamilyMembers();
+  return members.find(m => m.id === parseInt(memberId));
+}
+
+function isAdmin(userId) {
+  const user = findUserById(userId);
+  return user && user.role === 'admin';
+}
+
 module.exports = {
   calculateExpiryDate,
   readMedicines,
@@ -172,9 +223,20 @@ module.exports = {
   writeDosingRecords,
   readConflictRules,
   writeConflictRules,
+  readUsers,
+  writeUsers,
+  readFamilyMembers,
+  writeFamilyMembers,
   getNextMedicineId,
   getNextDosingRecordId,
+  getNextUserId,
+  getNextFamilyMemberId,
   getTodayDosingRecords,
   calculateRemainingDays,
-  checkDosingConflict
+  checkDosingConflict,
+  findUserByUsername,
+  findUserById,
+  getFamilyMemberByUserId,
+  getFamilyMemberById,
+  isAdmin
 };

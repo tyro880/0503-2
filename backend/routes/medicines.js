@@ -6,8 +6,12 @@ const {
   writeMedicines, 
   getNextMedicineId,
   calculateRemainingDays,
-  getTodayDosingRecords
+  getTodayDosingRecords,
+  readFamilyMembers,
+  getFamilyMemberByUserId,
+  isAdmin
 } = require('../database');
+const { requireAuth } = require('../middleware/auth');
 
 const MEDICINE_CATEGORIES = [
   '感冒药',
@@ -23,9 +27,28 @@ router.get('/categories', (req, res) => {
   res.json(MEDICINE_CATEGORIES);
 });
 
-router.get('/', (req, res) => {
+router.get('/', requireAuth, (req, res) => {
   try {
+    const { member_id } = req.query;
+    const userId = req.user.id;
+    const userIsAdmin = isAdmin(userId);
+    const userMember = getFamilyMemberByUserId(userId);
+    
     let medicines = readMedicines();
+    
+    if (!userIsAdmin) {
+      if (userMember) {
+        medicines = medicines.filter(m => m.member_id === userMember.id);
+      } else {
+        medicines = [];
+      }
+    } else if (member_id) {
+      const targetMemberId = parseInt(member_id);
+      if (targetMemberId > 0) {
+        medicines = medicines.filter(m => m.member_id === targetMemberId);
+      }
+    }
+    
     medicines = medicines.map(medicine => {
       const remainingDays = calculateRemainingDays(medicine);
       const todayRecords = getTodayDosingRecords(medicine.id);
@@ -41,24 +64,34 @@ router.get('/', (req, res) => {
         is_today_completed: isTodayCompleted
       };
     });
+    
     medicines.sort((a, b) => {
       if (!a.expiry_date) return 1;
       if (!b.expiry_date) return -1;
       return new Date(a.expiry_date) - new Date(b.expiry_date);
     });
+    
     res.json(medicines);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', requireAuth, (req, res) => {
   try {
+    const userId = req.user.id;
+    const userIsAdmin = isAdmin(userId);
+    const userMember = getFamilyMemberByUserId(userId);
+    
     const medicines = readMedicines();
     const medicine = medicines.find(m => m.id === parseInt(req.params.id));
     
     if (!medicine) {
       return res.status(404).json({ error: '药品不存在' });
+    }
+    
+    if (!userIsAdmin && userMember && medicine.member_id !== userMember.id) {
+      return res.status(403).json({ error: '权限不足，无法查看此药品' });
     }
     
     const todayRecords = getTodayDosingRecords(medicine.id);
@@ -80,7 +113,7 @@ router.get('/:id', (req, res) => {
   }
 });
 
-router.post('/', (req, res) => {
+router.post('/', requireAuth, (req, res) => {
   try {
     const { 
       name, 
@@ -91,11 +124,33 @@ router.post('/', (req, res) => {
       location, 
       notes,
       category,
-      dosing_plan
+      dosing_plan,
+      member_id
     } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: '药品名称不能为空' });
+    }
+
+    const userId = req.user.id;
+    const userIsAdmin = isAdmin(userId);
+    const userMember = getFamilyMemberByUserId(userId);
+    
+    let targetMemberId = member_id;
+    if (!userIsAdmin) {
+      if (userMember) {
+        targetMemberId = userMember.id;
+      } else {
+        return res.status(403).json({ error: '用户未关联家庭成员，无法添加药品' });
+      }
+    }
+
+    if (targetMemberId && targetMemberId > 0) {
+      const members = readFamilyMembers();
+      const member = members.find(m => m.id === parseInt(targetMemberId));
+      if (!member) {
+        return res.status(400).json({ error: '指定的家庭成员不存在' });
+      }
     }
 
     const expiry_date = calculateExpiryDate(production_date, validity_months);
@@ -104,6 +159,7 @@ router.post('/', (req, res) => {
 
     const newMedicine = {
       id: newId,
+      member_id: targetMemberId ? parseInt(targetMemberId) : null,
       name,
       specification: specification || null,
       production_date: production_date || null,
@@ -140,7 +196,7 @@ router.post('/', (req, res) => {
   }
 });
 
-router.put('/:id', (req, res) => {
+router.put('/:id', requireAuth, (req, res) => {
   try {
     const { 
       name, 
@@ -151,18 +207,42 @@ router.put('/:id', (req, res) => {
       location, 
       notes,
       category,
-      dosing_plan
+      dosing_plan,
+      member_id
     } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: '药品名称不能为空' });
     }
 
+    const userId = req.user.id;
+    const userIsAdmin = isAdmin(userId);
+    const userMember = getFamilyMemberByUserId(userId);
+
     const medicines = readMedicines();
     const index = medicines.findIndex(m => m.id === parseInt(req.params.id));
 
     if (index === -1) {
       return res.status(404).json({ error: '药品不存在' });
+    }
+
+    if (!userIsAdmin && userMember && medicines[index].member_id !== userMember.id) {
+      return res.status(403).json({ error: '权限不足，无法修改此药品' });
+    }
+
+    let targetMemberId = member_id;
+    if (!userIsAdmin) {
+      if (userMember) {
+        targetMemberId = userMember.id;
+      }
+    }
+
+    if (targetMemberId && targetMemberId > 0 && targetMemberId !== medicines[index].member_id) {
+      const members = readFamilyMembers();
+      const member = members.find(m => m.id === parseInt(targetMemberId));
+      if (!member) {
+        return res.status(400).json({ error: '指定的家庭成员不存在' });
+      }
     }
 
     const expiry_date = calculateExpiryDate(production_date, validity_months);
@@ -175,6 +255,7 @@ router.put('/:id', (req, res) => {
 
     medicines[index] = {
       ...medicines[index],
+      member_id: targetMemberId !== undefined ? (targetMemberId ? parseInt(targetMemberId) : null) : medicines[index].member_id,
       name,
       specification: specification || null,
       production_date: production_date || null,
@@ -209,13 +290,21 @@ router.put('/:id', (req, res) => {
   }
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireAuth, (req, res) => {
   try {
+    const userId = req.user.id;
+    const userIsAdmin = isAdmin(userId);
+    const userMember = getFamilyMemberByUserId(userId);
+
     const medicines = readMedicines();
     const index = medicines.findIndex(m => m.id === parseInt(req.params.id));
 
     if (index === -1) {
       return res.status(404).json({ error: '药品不存在' });
+    }
+
+    if (!userIsAdmin && userMember && medicines[index].member_id !== userMember.id) {
+      return res.status(403).json({ error: '权限不足，无法删除此药品' });
     }
 
     medicines.splice(index, 1);

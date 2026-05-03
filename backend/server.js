@@ -3,6 +3,8 @@ const cors = require('cors');
 const path = require('path');
 const medicineRoutes = require('./routes/medicines');
 const dosingRoutes = require('./routes/dosing');
+const authRoutes = require('./routes/auth');
+const adminRoutes = require('./routes/admin');
 const { initMockData } = require('./init-data');
 
 const app = express();
@@ -13,8 +15,10 @@ app.use(express.json());
 
 initMockData();
 
+app.use('/api/auth', authRoutes);
 app.use('/api/medicines', medicineRoutes);
 app.use('/api/dosing', dosingRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(express.static(path.join(__dirname, '../frontend/dist')));
 
