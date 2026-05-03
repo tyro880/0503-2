@@ -70,5 +70,17 @@
     "notes": "中暑时使用，已过期",
     "created_at": "2026-05-03T08:26:40.318Z",
     "expiry_date": "2026-05-01"
+  },
+  {
+    "id": 7,
+    "name": "破若系统",
+    "specification": "12",
+    "production_date": "2026-05-07",
+    "validity_months": 2,
+    "expiry_date": "2026-07-07",
+    "quantity": 12,
+    "location": "231",
+    "notes": null,
+    "created_at": "2026-05-03T09:11:49.413Z"
   }
 ]
